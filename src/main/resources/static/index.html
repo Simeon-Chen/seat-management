@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>員工座位安排系統</title>
+
+  <!-- Vue 3 CDN -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <!-- Axios CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+
+  <style>
+    /* ======================================================
+       Reset & Base
+    ====================================================== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+      background: #f0f2f5;
+      color: #333;
+      min-height: 100vh;
+    }
+
+    /* ======================================================
+       Layout
+    ====================================================== */
+    .page-wrapper {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #1a1a2e;
+      margin-bottom: 24px;
+      padding-bottom: 12px;
+      border-bottom: 3px solid #1a1a2e;
+      letter-spacing: 0.03em;
+    }
+
+    /* ======================================================
+       Control Bar
+    ====================================================== */
+    .control-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 32px;
+      background: #fff;
+      padding: 16px 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .control-bar label {
+      font-weight: 600;
+      white-space: nowrap;
+      color: #444;
+    }
+
+    .control-bar select {
+      flex: 1;
+      padding: 9px 14px;
+      border: 1.5px solid #ccc;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      background: #fafafa;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .control-bar select:focus {
+      border-color: #1a73e8;
+    }
+
+    .btn-submit {
+      padding: 9px 26px;
+      background: #1a1a2e;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      white-space: nowrap;
+    }
+
+    .btn-submit:hover  { background: #16213e; }
+    .btn-submit:active { transform: scale(0.97); }
+    .btn-submit:disabled { background: #999; cursor: not-allowed; }
+
+    /* ======================================================
+       Floor Section
+    ====================================================== */
+    .floor-section {
+      margin-bottom: 24px;
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+      overflow: hidden;
+    }
+
+    .floor-header {
+      background: #1a1a2e;
+      color: #fff;
+      padding: 10px 20px;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: 0.04em;
+    }
+
+    .seats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      padding: 16px;
+    }
+
+    /* ======================================================
+       Seat Card
+    ====================================================== */
+    .seat-card {
+      padding: 14px 12px;
+      border-radius: 8px;
+      text-align: center;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+      user-select: none;
+      line-height: 1.5;
+      min-height: 60px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .seat-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+    }
+
+    /* 空位 */
+    .seat-empty {
+      background: #f0f0f0;
+      color: #555;
+      border-color: #ddd;
+    }
+
+    .seat-empty:hover {
+      border-color: #aaa;
+    }
+
+    /* 已佔用 */
+    .seat-occupied {
+      background: #d32f2f;
+      color: #fff;
+      border-color: #b71c1c;
+    }
+
+    .seat-occupied:hover {
+      background: #c62828;
+    }
+
+    /* 請選擇 (暫時指派，尚未送出) */
+    .seat-pending {
+      background: #a5d6a7;
+      color: #1b5e20;
+      border-color: #66bb6a;
+    }
+
+    .seat-pending:hover {
+      background: #81c784;
+    }
+
+    .seat-card .emp-id {
+      font-size: 0.78rem;
+      opacity: 0.9;
+      margin-top: 2px;
+    }
+
+    /* ======================================================
+       Legend
+    ====================================================== */
+    .legend {
+      display: flex;
+      gap: 20px;
+      margin-top: 28px;
+      padding: 14px 20px;
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.9rem;
+      color: #444;
+    }
+
+    .legend-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      border: 2px solid transparent;
+    }
+
+    .legend-dot.empty    { background: #f0f0f0; border-color: #ddd; }
+    .legend-dot.occupied { background: #d32f2f; border-color: #b71c1c; }
+    .legend-dot.pending  { background: #a5d6a7; border-color: #66bb6a; }
+
+    /* ======================================================
+       Toast Notification
+    ====================================================== */
+    .toast-wrap {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .toast {
+      padding: 12px 22px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.93rem;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+      animation: slideIn 0.3s ease;
+      color: #fff;
+    }
+
+    .toast-success { background: #388e3c; }
+    .toast-error   { background: #c62828; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(40px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    /* ======================================================
+       Loading Overlay
+    ====================================================== */
+    .loading-overlay {
+      position: fixed; inset: 0;
+      background: rgba(255,255,255,0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 8888;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #1a1a2e;
+      gap: 12px;
+    }
+
+    .spinner {
+      width: 26px; height: 26px;
+      border: 3px solid #ccc;
+      border-top-color: #1a1a2e;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+
+<body>
+<div id="app">
+
+  <!-- Loading 遮罩 -->
+  <div class="loading-overlay" v-if="loading">
+    <div class="spinner"></div>
+    <span>載入中...</span>
+  </div>
+
+  <!-- Toast 通知 -->
+  <div class="toast-wrap">
+    <div v-for="t in toasts" :key="t.id"
+         :class="['toast', t.type === 'success' ? 'toast-success' : 'toast-error']">
+      {{ t.message }}
+    </div>
+  </div>
+
+  <div class="page-wrapper">
+    <h1>🏢 員工座位安排系統</h1>
+
+    <!-- 操作列 -->
+    <div class="control-bar">
+      <label>選擇員工：</label>
+      <select v-model="selectedEmpId">
+        <option value="">-- 請選擇員工 --</option>
+        <option v-for="emp in employees" :key="emp.empId" :value="emp.empId">
+          {{ emp.empId }} ─ {{ emp.name }}
+        </option>
+      </select>
+      <button class="btn-submit"
+              :disabled="submitting"
+              @click="handleSubmit">
+        {{ submitting ? '送出中...' : '送出' }}
+      </button>
+    </div>
+
+    <!-- 各樓層座位 -->
+    <div class="floor-section" v-for="floor in floors" :key="floor">
+      <div class="floor-header">{{ floor }} 樓</div>
+      <div class="seats-grid">
+        <div
+          v-for="seat in getSeatsForFloor(floor)"
+          :key="seat.floorSeatSeq"
+          :class="['seat-card', getSeatClass(seat)]"
+          @click="handleSeatClick(seat)"
+          :title="getSeatTitle(seat)"
+        >
+          <span>{{ floor }}樓：座位{{ seat.seatNo }}</span>
+          <span class="emp-id" v-if="seat.currentEmpId">
+            [員編：{{ seat.currentEmpId }}]
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 圖例 -->
+    <div class="legend">
+      <div class="legend-item">
+        <div class="legend-dot empty"></div>
+        <span>空位</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot occupied"></div>
+        <span>已佔用</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot pending"></div>
+        <span>待確認（請選擇）</span>
+      </div>
+    </div>
+  </div><!-- /.page-wrapper -->
+
+</div><!-- /#app -->
+
+<script>
+  const { createApp, ref, computed, watch, onMounted } = Vue
+
+  createApp({
+    setup() {
+      const loading       = ref(false)
+      const submitting    = ref(false)
+      const employees     = ref([])
+      const selectedEmpId = ref('')
+      const toasts        = ref([])
+      const seats         = ref([])   // ← 改用 array，不用 Map
+
+      /* ── Computed ── */
+      const floors = computed(() =>
+              [...new Set(seats.value.map(s => s.floorNo))].sort((a, b) => a - b)
+      )
+
+      /* ── Helpers ── */
+      function getSeatsForFloor(floor) {
+        return seats.value
+                .filter(s => s.floorNo === floor)
+                .sort((a, b) => a.seatNo - b.seatNo)
+      }
+
+      function getSeatClass(seat) {
+        if (!seat.currentEmpId) return 'seat-empty'
+        if (seat.isPending)     return 'seat-pending'
+        return 'seat-occupied'
+      }
+
+      function getSeatTitle(seat) {
+        if (!seat.currentEmpId) return '點擊指派員工'
+        if (seat.isPending)     return `待確認：${seat.currentEmpId}（點擊取消）`
+        return `已佔用：${seat.currentEmpId}（點擊清除）`
+      }
+
+      /* ── 切換員工 → 清除所有 pending 座位 ── */
+      watch(selectedEmpId, () => {
+        seats.value.forEach(s => {
+          if (s.isPending) {
+            s.currentEmpId = null
+            s.isPending    = false
+          }
+        })
+      })
+
+      /* ── 點擊座位 ── */
+      function handleSeatClick(seat) {
+        // 已有人 → 清除
+        if (seat.currentEmpId) {
+          const empId    = seat.currentEmpId
+          seat.currentEmpId = null
+          seat.isPending    = false
+          showToast(`已清除 ${seat.floorNo}F-座位${seat.seatNo}（員編：${empId}）`, 'success')
+          return
+        }
+
+        // 空位但未選員工
+        if (!selectedEmpId.value) {
+          showToast('請先選擇員工', 'error')
+          return
+        }
+
+        // 先清除此員工原本的座位（不論 pending 或 DB 原有）
+        seats.value.forEach(s => {
+          if (s.currentEmpId === selectedEmpId.value) {
+            s.currentEmpId = null
+            s.isPending    = false
+          }
+        })
+
+        // 指派新座位
+        seat.currentEmpId = selectedEmpId.value
+        seat.isPending    = true
+        showToast(`已將 ${seat.floorNo}F-座位${seat.seatNo} 暫指派給員編 ${selectedEmpId.value}`, 'success')
+      }
+
+      /* ── 送出 ── */
+      async function handleSubmit() {
+        submitting.value = true
+        try {
+          const assignments = seats.value
+                  .filter(s => s.currentEmpId)
+                  .map(s => ({ empId: s.currentEmpId, floorSeatSeq: s.floorSeatSeq }))
+
+          const resp = await axios.post('/api/seats/submit', { assignments })
+          if (resp.data.success) {
+            await loadSeats()
+            showToast('座位安排已成功儲存！', 'success')
+          } else {
+            showToast('儲存失敗：' + resp.data.message, 'error')
+          }
+        } catch (err) {
+          showToast('發生錯誤：' + (err.response?.data?.message || err.message), 'error')
+        } finally {
+          submitting.value = false
+        }
+      }
+
+      /* ── API ── */
+      async function loadSeats() {
+        const resp = await axios.get('/api/seats')
+        seats.value = resp.data.data.map(s => ({
+          floorSeatSeq:  s.floorSeatSeq,
+          floorNo:       s.floorNo,
+          seatNo:        s.seatNo,
+          currentEmpId:  s.empId || null,
+          isPending:     false
+        }))
+      }
+
+      async function loadEmployees() {
+        const resp = await axios.get('/api/employees')
+        employees.value = resp.data.data
+      }
+
+      /* ── Toast ── */
+      let toastIdSeq = 0
+      function showToast(message, type = 'success') {
+        const id = ++toastIdSeq
+        toasts.value.push({ id, message, type })
+        setTimeout(() => {
+          toasts.value = toasts.value.filter(t => t.id !== id)
+        }, 3000)
+      }
+
+      /* ── Init ── */
+      onMounted(async () => {
+        loading.value = true
+        try {
+          await Promise.all([loadSeats(), loadEmployees()])
+        } catch (err) {
+          showToast('資料載入失敗，請重新整理頁面', 'error')
+          console.error(err)
+        } finally {
+          loading.value = false
+        }
+      })
+
+      return {
+        loading, submitting, employees, selectedEmpId, toasts,
+        seats, floors,
+        getSeatsForFloor, getSeatClass, getSeatTitle,
+        handleSeatClick, handleSubmit
+      }
+    }
+  }).mount('#app')
+</script>
+</body>
+</html>
